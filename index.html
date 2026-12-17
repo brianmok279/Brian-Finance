@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Toshl Lite" />
+  <title>Toshl Lite 記帳</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --primary: #16a34a;
+      --primary-dark: #15803d;
+      --accent: #2563eb;
+      --danger: #dc2626;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+    }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding-bottom: 40px; }
+    .container { max-width: 520px; margin: 0 auto; padding: 16px; }
+    .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; gap: 8px; flex-wrap: wrap; }
+    .header h1 { font-size: 1.35rem; margin: 0; }
+    .header-actions { display: flex; gap: 8px; }
+    .card { background: var(--card); border-radius: 16px; padding: 16px; margin-bottom: 14px; box-shadow: 0 2px 10px rgba(15,23,42,0.05); border: 1px solid var(--border); }
+    .budget-top { display: flex; justify-content: space-between; align-items: baseline; }
+    .budget-left { font-size: 1.8rem; font-weight: 700; color: var(--primary); }
+    .budget-left.over { color: var(--danger); }
+    .progress-wrap { height: 10px; background: #e2e8f0; border-radius: 999px; overflow: hidden; margin: 10px 0; }
+    .progress-bar { height: 100%; background: var(--primary); width: 0%; transition: width 0.25s ease; }
+    .progress-bar.over { background: var(--danger); }
+    .stats-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 0.9rem; color: var(--muted); }
+    .stats-row strong { color: var(--text); font-size: 1.05rem; }
+    .pending-hint { margin-top: 8px; padding: 8px 10px; background: #eff6ff; color: #1d4ed8; border-radius: 8px; font-size: 0.82rem; display: none; }
+
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .full { grid-column: 1 / -1; }
+    label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 4px; }
+    input, select, button {
+      width: 100%; padding: 11px 12px; border-radius: 10px;
+      border: 1px solid var(--border); font-size: 1rem; background: #fff;
+    }
+    input:focus, select:focus { outline: 2px solid rgba(22,163,74,0.25); border-color: var(--primary); }
+    .btn-primary {
+      background: var(--primary); color: #fff; border: none; font-weight: 600; cursor: pointer;
+    }
+    .btn-primary:active { background: var(--primary-dark); }
+    .btn-accent {
+      background: var(--accent); color: #fff; border: none; font-weight: 600; cursor: pointer;
+    }
+    .btn-sm { width: auto; padding: 6px 10px; font-size: 0.8rem; border-radius: 8px; cursor: pointer; }
+
+    .chart-wrap { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+    canvas#pieChart { max-width: 220px; max-height: 220px; width: 100%; height: auto; }
+    .cat-list { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
+    .cat-pill { display: inline-flex; align-items: center; gap: 6px; background: #f1f5f9; padding: 6px 10px; border-radius: 999px; font-size: 0.85rem; }
+    .cat-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+
+    .tx-item { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--border); }
+    .tx-item:last-child { border-bottom: none; }
+    .tx-title { font-weight: 600; }
+    .tx-meta { font-size: 0.8rem; color: var(--muted); margin-top: 2px; }
+    .tx-right { display: flex; align-items: center; gap: 10px; }
+    .tx-amount.expense { color: var(--danger); font-weight: 700; }
+    .tx-amount.income { color: var(--primary); font-weight: 700; }
+    .del-btn { background: #fee2e2; color: #b91c1c; border: none; padding: 5px 8px; border-radius: 6px; font-size: 0.78rem; cursor: pointer; }
+    .empty { text-align: center; color: var(--muted); padding: 20px 0; font-size: 0.9rem; }
+
+    .badge { display: inline-block; font-size: 0.72rem; padding: 2px 6px; border-radius: 999px; margin-left: 6px; font-weight: 600; }
+    .badge-done { background: #dcfce7; color: #166534; }
+    .badge-wait { background: #dbeafe; color: #1e40af; }
+    .badge-rec { background: #f3e8ff; color: #6b21a8; }
+
+    .backup-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .btn-outline { background: #fff; color: var(--text); border: 1px solid var(--border); font-weight: 600; cursor: pointer; }
+    .btn-outline:active { background: #f8fafc; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <h1>🐧 Toshl Lite 記帳</h1>
+      <div class="header-actions">
+        <button class="btn-sm" onclick="editBudget()">設定月預算</button>
+      </div>
+    </div>
+
+    <!-- 月度預算卡片 -->
+    <div class="card">
+      <div style="font-size:0.85rem; color:var(--muted);">本月剩餘可花費（含收入加成）</div>
+      <div class="budget-top">
+        <div id="remainingAmount" class="budget-left">$0</div>
+        <div id="budgetLabel" style="font-size:0.85rem; color:var(--muted);">預算 $0</div>
+      </div>
+      <div class="progress-wrap">
+        <div id="progressBar" class="progress-bar"></div>
+      </div>
+      <div class="stats-row">
+        <div>本月支出：<strong id="totalExpense">$0</strong></div>
+        <div>本月收入：<strong id="totalIncome">$0</strong></div>
+      </div>
+      <div id="pendingHint" class="pending-hint"></div>
+    </div>
+
+    <!-- 新增交易表單 -->
+    <div class="card">
+      <h2 style="font-size:1rem; margin:0 0 12px;">新增紀錄</h2>
+      <form id="txForm" class="form-grid">
+        <div>
+          <label>類型</label>
+          <select id="type">
+            <option value="expense">支出 (-)</option>
+            <option value="income">收入 (+)</option>
+          </select>
+        </div>
+        <div>
+          <label>金額</label>
+          <input type="number" id="amount" step="0.01" min="0.01" placeholder="0.00" required />
+        </div>
+        <div>
+          <label>分類</label>
+          <select id="category">
+            <option value="餐飲">🍽️ 餐飲</option>
+            <option value="交通">🚇 交通</option>
+            <option value="購物">🛍️ 購物</option>
+            <option value="娛樂">🎮 娛樂</option>
+            <option value="居家/帳單">🏠 居家/帳單</option>
+            <option value="訂閱服務">📱 訂閱服務</option>
+            <option value="薪水/收入">💰 薪水/收入</option>
+            <option value="其他">📌 其他</option>
+          </select>
+        </div>
+        <div>
+          <label>日期</label>
+          <input type="date" id="date" required />
+        </div>
+        <div class="full">
+          <label>標籤與備註（例如：#午餐 朋友聚會）</label>
+          <input type="text" id="note" placeholder="輸入標籤或備註..." />
+        </div>
+        <div class="full">
+          <button type="submit" class="btn-primary">儲存紀錄</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- 每月定期支出紀錄 -->
+    <div class="card">
+      <h2 style="font-size:1rem; margin:0 0 12px;">🔁 每月定期支出</h2>
+      <form id="recForm" class="form-grid" style="margin-bottom: 12px;">
+        <div>
+          <label>項目名稱</label>
+          <input type="text" id="recName" placeholder="如：房租、Netflix" required />
+        </div>
+        <div>
+          <label>金額</label>
+          <input type="number" id="recAmount" step="0.01" min="0.01" placeholder="0.00" required />
+        </div>
+        <div>
+          <label>分類</label>
+          <select id="recCategory">
+            <option value="居家/帳單">🏠 居家/帳單</option>
+            <option value="訂閱服務">📱 訂閱服務</option>
+            <option value="交通">🚇 交通</option>
+            <option value="娛樂">🎮 娛樂</option>
+            <option value="餐飲">🍽️ 餐飲</option>
+            <option value="其他">📌 其他</option>
+          </select>
+        </div>
+        <div>
+          <label>每月扣款日 (1–31)</label>
+          <input type="number" id="recDay" min="1" max="31" value="1" required />
+        </div>
+        <div class="full">
+          <button type="submit" class="btn-accent">新增每月定期支出</button>
+        </div>
+      </form>
+      <div id="recList"></div>
+    </div>
+
+    <!-- 分類支出圓餅圖與統計 -->
+    <div class="card">
+      <h2 style="font-size:1rem; margin:0 0 10px;">📊 本月分類支出圓餅圖</h2>
+      <div id="chartContainer" class="chart-wrap">
+        <canvas id="pieChart" width="220" height="220"></canvas>
+        <div id="categorySummary" class="cat-list"></div>
+      </div>
+    </div>
+
+    <!-- 交易明細 -->
+    <div class="card">
+      <h2 style="font-size:1rem; margin:0 0 8px;">近期紀錄</h2>
+      <div id="txList"></div>
+    </div>
+
+    <!-- 匯出 / 匯入備份 -->
+    <div class="card">
+      <h2 style="font-size:1rem; margin:0 0 10px;">💾 備份與還原</h2>
+      <div class="backup-row">
+        <button type="button" class="btn-outline" onclick="exportBackup()">匯出備份 (.json)</button>
+        <button type="button" class="btn-outline" onclick="triggerImportBackup()">匯入備份 (.json)</button>
+      </div>
+      <input type="file" id="importFileInput" accept=".json,application/json" style="display:none;" onchange="handleImportFile(event)" />
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'toshl_lite_data_v1';
+    const PIE_COLORS = [
+      '#16a34a', '#2563eb', '#f59e0b', '#ec4899',
+      '#8b5cf6', '#06b6d4', '#ef4444', '#64748b'
+    ];
+    let state = loadState();
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (!Array.isArray(parsed.transactions)) parsed.transactions = [];
+          if (!Array.isArray(parsed.recurring)) parsed.recurring = [];
+          return parsed;
+        }
+      } catch (e) {}
+      return { budget: 10000, transactions: [], recurring: [] };
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function fmt(num) {
+      return '$' + Number(num || 0).toLocaleString('en-HK', { maximumFractionDigits: 2 });
+    }
+
+    function editBudget() {
+      const input = prompt('請輸入本月預算金額：', state.budget);
+      if (input === null) return;
+      const val = parseFloat(input);
+      if (!isNaN(val) && val >= 0) {
+        state.budget = val;
+        saveState();
+        render();
+      } else {
+        alert('請輸入有效的數字');
+      }
+    }
+
+    function getCurrentMonthPrefix() {
+      const now = new Date();
+      return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    }
+
+    function getLastDayOfMonth(year, monthIndex) {
+      return new Date(year, monthIndex + 1, 0).getDate();
+    }
+
+    function processRecurring() {
+      const now = new Date();
+      const year = now.getFullYear();
+      const monthIdx = now.getMonth();
+      const todayDay = now.getDate();
+      const monthPrefix = getCurrentMonthPrefix();
+      const lastDay = getLastDayOfMonth(year, monthIdx);
+      let changed = false;
+
+      state.recurring.forEach(item => {
+        const dueDay = Math.min(item.dayOfMonth, lastDay);
+        if (todayDay >= dueDay && item.lastGeneratedMonth !== monthPrefix) {
+          const dueDateStr = `${monthPrefix}-${String(dueDay).padStart(2, '0')}`;
+          state.transactions.push({
+            id: String(Date.now()) + Math.random().toString(36).slice(2, 6),
+            type: 'expense',
+            amount: item.amount,
+            category: item.category,
+            date: dueDateStr,
+            note: `${item.name}（定期）`,
+            isRecurring: true
+          });
+          item.lastGeneratedMonth = monthPrefix;
+          changed = true;
+        }
+      });
+
+      if (changed) saveState();
+    }
+
+    function drawPieChart(catEntries, totalExpense) {
+      const canvas = document.getElementById('pieChart');
+      const ctx = canvas.getContext('2d');
+      const size = canvas.width;
+      const radius = size / 2 - 8;
+      const cx = size / 2;
+      const cy = size / 2;
+
+      ctx.clearRect(0, 0, size, size);
+
+      if (!catEntries.length || totalExpense <= 0) {
+        canvas.style.display = 'none';
+        return;
+      }
+
+      canvas.style.display = 'block';
+      let startAngle = -Math.PI / 2;
+
+      catEntries.forEach(([, amt], idx) => {
+        const sliceAngle = (amt / totalExpense) * Math.PI * 2;
+        const color = PIE_COLORS[idx % PIE_COLORS.length];
+
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.arc(cx, cy, radius, startAngle, startAngle + sliceAngle);
+        ctx.closePath();
+        ctx.fillStyle = color;
+        ctx.fill();
+
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#ffffff';
+        ctx.stroke();
+
+        startAngle += sliceAngle;
+      });
+
+      // 中央甜甜圈留白，提升視覺清晰度
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius * 0.48, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+    }
+
+    function render() {
+      processRecurring();
+
+      const monthPrefix = getCurrentMonthPrefix();
+      const monthTx = state.transactions.filter(t => t.date.startsWith(monthPrefix));
+
+      const expense = monthTx
+        .filter(t => t.type === 'expense')
+        .reduce((sum, t) => sum + t.amount, 0);
+
+      const income = monthTx
+        .filter(t => t.type === 'income')
+        .reduce((sum, t) => sum + t.amount, 0);
+
+      // 剩餘可花費：月預算 + 本月收入 - 本月支出
+      const available = state.budget + income - expense;
+      const remainingEl = document.getElementById('remainingAmount');
+      remainingEl.textContent = fmt(available);
+      remainingEl.classList.toggle('over', available < 0);
+
+      document.getElementById('budgetLabel').textContent = `月預算 ${fmt(state.budget)}`;
+      document.getElementById('totalExpense').textContent = fmt(expense);
+      document.getElementById('totalIncome').textContent = fmt(income);
+
+      const totalPool = Math.max(state.budget + income, 1);
+      const ratio = Math.min((expense / totalPool) * 100, 100);
+      const bar = document.getElementById('progressBar');
+      bar.style.width = `${ratio}%`;
+      bar.classList.toggle('over', expense > state.budget + income);
+
+      // 本月尚未入帳的定期支出提示
+      const pendingTotal = state.recurring
+        .filter(r => r.lastGeneratedMonth !== monthPrefix)
+        .reduce((sum, r) => sum + r.amount, 0);
+      const pendingHint = document.getElementById('pendingHint');
+      if (pendingTotal > 0) {
+        pendingHint.style.display = 'block';
+        pendingHint.textContent = `💡 本月尚有未入帳定期支出：${fmt(pendingTotal)}`;
+      } else {
+        pendingHint.style.display = 'none';
+      }
+
+      // 定期支出列表
+      const recListEl = document.getElementById('recList');
+      if (state.recurring.length === 0) {
+        recListEl.innerHTML = '<div class="empty">尚未設定每月定期支出</div>';
+      } else {
+        const sortedRec = [...state.recurring].sort((a, b) => a.dayOfMonth - b.dayOfMonth);
+        recListEl.innerHTML = sortedRec.map(r => {
+          const isDone = r.lastGeneratedMonth === monthPrefix;
+          const badge = isDone
+            ? '<span class="badge badge-done">本月已入帳</span>'
+            : `<span class="badge badge-wait">每月 ${r.dayOfMonth} 日</span>`;
+          return `
+            <div class="tx-item">
+              <div>
+                <div class="tx-title">${escapeHtml(r.name)} ${badge}</div>
+                <div class="tx-meta">${escapeHtml(r.category)}</div>
+              </div>
+              <div class="tx-right">
+                <span class="tx-amount expense">-${fmt(r.amount)}</span>
+                <button class="del-btn" onclick="deleteRec('${r.id}')">刪除</button>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      // 分類支出與圓餅圖
+      const catTotals = {};
+      monthTx.filter(t => t.type === 'expense').forEach(t => {
+        catTotals[t.category] = (catTotals[t.category] || 0) + t.amount;
+      });
+      const catEl = document.getElementById('categorySummary');
+      const catEntries = Object.entries(catTotals).sort((a, b) => b[1] - a[1]);
+
+      drawPieChart(catEntries, expense);
+
+      if (catEntries.length === 0) {
+        catEl.innerHTML = '<div class="empty" style="width:100%;">本月尚無支出紀錄</div>';
+      } else {
+        catEl.innerHTML = catEntries.map(([cat, amt], idx) => {
+          const pct = expense > 0 ? ((amt / expense) * 100).toFixed(1) : '0.0';
+          const color = PIE_COLORS[idx % PIE_COLORS.length];
+          return `
+            <span class="cat-pill">
+              <span class="cat-dot" style="background:${color};"></span>
+              ${escapeHtml(cat)}：<strong>${fmt(amt)}</strong> (${pct}%)
+            </span>
+          `;
+        }).join('');
+      }
+
+      // 交易列表（依日期倒序）
+      const sorted = [...state.transactions].sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+      const listEl = document.getElementById('txList');
+      if (sorted.length === 0) {
+        listEl.innerHTML = '<div class="empty">還沒有任何紀錄，試著在上方新增第一筆吧！</div>';
+      } else {
+        listEl.innerHTML = sorted.map(t => `
+          <div class="tx-item">
+            <div>
+              <div class="tx-title">
+                ${escapeHtml(t.category)}${t.note ? ' · ' + escapeHtml(t.note) : ''}
+                ${t.isRecurring ? '<span class="badge badge-rec">定期</span>' : ''}
+              </div>
+              <div class="tx-meta">${t.date}</div>
+            </div>
+            <div class="tx-right">
+              <span class="tx-amount ${t.type}">${t.type === 'expense' ? '-' : '+'}${fmt(t.amount)}</span>
+              <button class="del-btn" onclick="deleteTx('${t.id}')">刪除</button>
+            </div>
+          </div>
+        `).join('');
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    function deleteTx(id) {
+      state.transactions = state.transactions.filter(t => t.id !== id);
+      saveState();
+      render();
+    }
+
+    function deleteRec(id) {
+      if (!confirm('確定刪除此定期支出嗎？（已入帳的歷史紀錄會保留）')) return;
+      state.recurring = state.recurring.filter(r => r.id !== id);
+      saveState();
+      render();
+    }
+
+    function exportBackup() {
+      const payload = {
+        app: 'Toshl Lite',
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        data: state
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const today = new Date().toISOString().slice(0, 10);
+      a.href = url;
+      a.download = `toshl-lite-backup-${today}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function triggerImportBackup() {
+      document.getElementById('importFileInput').click();
+    }
+
+    function handleImportFile(event) {
+      const file = event.target.files && event.target.files[0];
+      event.target.value = '';
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = e => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          const candidate = (parsed && typeof parsed === 'object' && parsed.data && typeof parsed.data === 'object')
+            ? parsed.data
+            : parsed;
+
+          if (!candidate || !Array.isArray(candidate.transactions)) {
+            alert('備份檔案格式不正確，無法匯入。');
+            return;
+          }
+
+          if (!confirm('匯入備份會覆蓋目前本機的記帳資料，確定要繼續嗎？')) {
+            return;
+          }
+
+          state = {
+            budget: typeof candidate.budget === 'number' && !isNaN(candidate.budget) ? candidate.budget : 10000,
+            transactions: candidate.transactions,
+            recurring: Array.isArray(candidate.recurring) ? candidate.recurring : []
+          };
+          saveState();
+          render();
+          alert('備份匯入成功！');
+        } catch (err) {
+          alert('讀取備份檔失敗，請確認是否為有效的 JSON 檔案。');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    document.getElementById('date').value = new Date().toISOString().slice(0, 10);
+
+    document.getElementById('txForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const type = document.getElementById('type').value;
+      const amount = parseFloat(document.getElementById('amount').value);
+      const category = document.getElementById('category').value;
+      const date = document.getElementById('date').value;
+      const note = document.getElementById('note').value.trim();
+
+      if (isNaN(amount) || amount <= 0 || !date) return;
+
+      state.transactions.push({
+        id: String(Date.now()) + Math.random().toString(36).slice(2, 6),
+        type, amount, category, date, note
+      });
+      saveState();
+      render();
+
+      document.getElementById('amount').value = '';
+      document.getElementById('note').value = '';
+    });
+
+    document.getElementById('recForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const name = document.getElementById('recName').value.trim();
+      const amount = parseFloat(document.getElementById('recAmount').value);
+      const category = document.getElementById('recCategory').value;
+      const dayOfMonth = parseInt(document.getElementById('recDay').value, 10);
+
+      if (!name || isNaN(amount) || amount <= 0 || isNaN(dayOfMonth) || dayOfMonth < 1 || dayOfMonth > 31) return;
+
+      state.recurring.push({
+        id: String(Date.now()) + Math.random().toString(36).slice(2, 6),
+        name,
+        amount,
+        category,
+        dayOfMonth,
+        lastGeneratedMonth: ''
+      });
+      saveState();
+      render();
+
+      document.getElementById('recName').value = '';
+      document.getElementById('recAmount').value = '';
+      document.getElementById('recDay').value = '1';
+    });
+
+    render();
+  </script>
+</body>
+</html>
